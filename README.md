@@ -6,7 +6,8 @@
 
 1. 在 https://account.apple.com（登录后 → 登录与安全 → App 专用密码）生成一个 App 专用密码。
 2. 复制 `.env.example` 为 `.env`，填入邮箱地址和 App 专用密码。
-3. 安装依赖并启动：
+3. 复制 `users.example.json` 为 `users.json`，配置用户：每个用户有用户名、密码和分配的别名邮箱列表，登录后只能看到发往自己别名的邮件；`"aliases": ["*"]` 表示可以看到全部邮件。
+4. 安装依赖并启动：
 
 ```bash
 npm install

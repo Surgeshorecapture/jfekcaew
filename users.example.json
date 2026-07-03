@@ -1,0 +1,5 @@
+{
+  "admin": { "password": "admin-password", "aliases": ["*"] },
+  "userA": { "password": "password-a", "aliases": ["aliasA@icloud.com"] },
+  "userB": { "password": "password-b", "aliases": ["aliasB@icloud.com"] }
+}
