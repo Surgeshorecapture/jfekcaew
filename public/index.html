@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>iCloud 收件箱</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f5f7; color: #1d1d1f; }
+  header { background: #fff; border-bottom: 1px solid #e5e5ea; padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 10; }
+  h1 { font-size: 20px; }
+  button { background: #0071e3; color: #fff; border: none; border-radius: 8px; padding: 8px 16px; font-size: 14px; cursor: pointer; }
+  button:hover { background: #0077ed; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  main { max-width: 860px; margin: 24px auto; padding: 0 16px; }
+  #tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  #tabs button { background: #e8e8ed; color: #1d1d1f; border-radius: 999px; padding: 6px 14px; }
+  #tabs button.active { background: #0071e3; color: #fff; }
+  #tabs button .count { opacity: .65; margin-left: 4px; font-size: 12px; }
+  .status { text-align: center; color: #86868b; padding: 40px 0; }
+  .error { color: #d70015; }
+  ul { list-style: none; }
+  li.mail { background: #fff; border-radius: 12px; padding: 14px 18px; margin-bottom: 10px; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  li.mail:hover { box-shadow: 0 2px 8px rgba(0,0,0,.1); }
+  .row1 { display: flex; justify-content: space-between; margin-bottom: 4px; }
+  .from { font-weight: 600; font-size: 15px; }
+  .unread .from::before { content: "\25CF"; color: #0071e3; margin-right: 6px; font-size: 10px; vertical-align: 2px; }
+  .date { color: #86868b; font-size: 13px; white-space: nowrap; margin-left: 12px; }
+  .subject { font-size: 14px; color: #3a3a3c; }
+  /* modal */
+  #modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.4); align-items: center; justify-content: center; padding: 20px; z-index: 100; }
+  #modal.open { display: flex; }
+  .modal-box { background: #fff; border-radius: 14px; max-width: 760px; width: 100%; max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; }
+  .modal-head { padding: 16px 20px; border-bottom: 1px solid #e5e5ea; }
+  .modal-head h2 { font-size: 17px; margin-bottom: 6px; }
+  .meta { font-size: 13px; color: #86868b; }
+  .modal-body { padding: 0; overflow: auto; flex: 1; }
+  .modal-body iframe { width: 100%; height: 60vh; border: none; }
+  .modal-body pre { white-space: pre-wrap; padding: 20px; font-family: inherit; font-size: 14px; }
+  .modal-foot { padding: 10px 20px; border-top: 1px solid #e5e5ea; text-align: right; }
+  /* login */
+  #login { display: none; max-width: 360px; margin: 80px auto; background: #fff; border-radius: 14px; padding: 28px; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+  #login h2 { font-size: 18px; margin-bottom: 18px; text-align: center; }
+  #login input { width: 100%; padding: 10px 12px; margin-bottom: 12px; border: 1px solid #d2d2d7; border-radius: 8px; font-size: 14px; }
+  #login button { width: 100%; }
+  #login .error { text-align: center; padding: 8px 0 0; font-size: 13px; }
+  .user-info { font-size: 13px; color: #86868b; margin-right: 12px; }
+  .head-right { display: flex; align-items: center; gap: 8px; }
+  #logout { background: #e8e8ed; color: #1d1d1f; }
+  #admin-btn { background: #34c759; }
+  #admin-btn:hover { background: #30b350; }
+  /* admin panel */
+  #admin-panel { display: none; max-width: 960px; margin: 24px auto; padding: 0 16px; }
+  .admin-section { background: #fff; border-radius: 14px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  .admin-section h2 { font-size: 17px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e5e5ea; }
+  th { font-weight: 600; color: #86868b; font-size: 13px; }
+  td.pw { font-family: 'SF Mono', 'Menlo', monospace; font-size: 13px; word-break: break-all; }
+  tr.disabled-row td { opacity: .5; text-decoration: line-through; }
+  .btn-sm { padding: 5px 12px; font-size: 13px; border-radius: 6px; }
+  .btn-danger { background: #ff3b30; }
+  .btn-danger:hover { background: #e0342b; }
+  .btn-warn { background: #ff9500; }
+  .btn-warn:hover { background: #e68600; }
+  .btn-green { background: #34c759; }
+  .btn-green:hover { background: #30b350; }
+  .btn-back { background: #e8e8ed; color: #1d1d1f; }
+  .admin-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  .cookie-area { width: 100%; padding: 10px; border: 1px solid #d2d2d7; border-radius: 8px; font-size: 13px; font-family: monospace; min-height: 60px; margin-top: 8px; resize: vertical; }
+  .gen-status { margin-top: 12px; font-size: 14px; }
+  .gen-result { margin-top: 8px; font-size: 13px; background: #f5f5f7; padding: 12px; border-radius: 8px; font-family: monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>iCloud 收件箱</h1>
+  <div class="head-right" id="head-right" style="display:none">
+    <span class="user-info" id="user-info"></span>
+    <button id="admin-btn" style="display:none">管理面板</button>
+    <button id="refresh">刷新</button>
+    <button id="logout">退出</button>
+  </div>
+</header>
+
+<div id="login">
+  <h2>登录</h2>
+  <input id="l-user" placeholder="用户名" autocomplete="username" />
+  <input id="l-pass" type="password" placeholder="密码" autocomplete="current-password" />
+  <button id="l-submit">登录</button>
+  <div class="error" id="l-error"></div>
+</div>
+
+<main id="mailbox" style="display:none">
+  <div id="tabs"></div>
+  <div id="status" class="status">加载中…</div>
+  <ul id="list"></ul>
+</main>
+
+<!-- Admin Panel -->
+<div id="admin-panel">
+  <div class="admin-section">
+    <h2>用户管理 <button class="btn-sm btn-back" id="admin-back">返回收件箱</button></h2>
+    <table>
+      <thead><tr><th>用户名</th><th>密码</th><th>别名邮箱</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody id="admin-users"></tbody>
+    </table>
+  </div>
+  <div class="admin-section">
+    <h2>批量创建隐藏邮箱</h2>
+    <p style="font-size:13px;color:#86868b;margin-bottom:8px;">通过 iCloud Hide My Email API 批量创建新邮箱并自动添加为用户。需要 iCloud 网页登录后的 Cookie。</p>
+    <label style="font-size:14px;">iCloud Cookie：</label>
+    <textarea id="hme-cookies" class="cookie-area" placeholder="粘贴 iCloud 网页的 Cookie（从浏览器开发者工具 → Network → 任意请求 → Cookie 头复制）"></textarea>
+    <div class="admin-actions">
+      <button id="gen-5" class="btn-green">创建 5 个</button>
+      <button id="gen-3" class="btn-green">创建 3 个</button>
+      <button id="gen-1" class="btn-green">创建 1 个</button>
+    </div>
+    <div class="gen-status" id="gen-status"></div>
+    <div class="gen-result" id="gen-result" style="display:none"></div>
+  </div>
+</div>
+
+<div id="modal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2 id="m-subject"></h2>
+      <div class="meta" id="m-meta"></div>
+    </div>
+    <div class="modal-body" id="m-body"></div>
+    <div class="modal-foot"><button id="m-close">关闭</button></div>
+  </div>
+</div>
+
+<script>
+const statusEl = document.getElementById('status');
+const listEl = document.getElementById('list');
+const tabsEl = document.getElementById('tabs');
+const modal = document.getElementById('modal');
+let allMessages = [];
+let currentTab = '全部';
+let currentUserAliases = [];
+
+const loginEl = document.getElementById('login');
+const mailboxEl = document.getElementById('mailbox');
+const headRight = document.getElementById('head-right');
+const adminPanel = document.getElementById('admin-panel');
+const adminBtn = document.getElementById('admin-btn');
+
+function showLogin() {
+  loginEl.style.display = 'block';
+  mailboxEl.style.display = 'none';
+  adminPanel.style.display = 'none';
+  headRight.style.display = 'none';
+}
+
+function showMailbox(user, aliases) {
+  loginEl.style.display = 'none';
+  mailboxEl.style.display = 'block';
+  adminPanel.style.display = 'none';
+  headRight.style.display = 'flex';
+  document.getElementById('user-info').textContent = user;
+  currentUserAliases = aliases || [];
+  adminBtn.style.display = currentUserAliases.includes('*') ? '' : 'none';
+  load();
+}
+
+function showAdmin() {
+  mailboxEl.style.display = 'none';
+  adminPanel.style.display = 'block';
+  loadAdminUsers();
+}
+
+async function init() {
+  const res = await fetch('/api/me');
+  if (res.ok) {
+    const d = await res.json();
+    showMailbox(d.user, d.aliases);
+  } else {
+    showLogin();
+  }
+}
+
+document.getElementById('l-submit').onclick = async () => {
+  const errEl = document.getElementById('l-error');
+  errEl.textContent = '';
+  try {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: document.getElementById('l-user').value.trim(),
+        password: document.getElementById('l-pass').value,
+      }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || res.statusText);
+    showMailbox(d.user, d.aliases);
+  } catch (e) {
+    errEl.textContent = e.message;
+  }
+};
+document.getElementById('l-pass').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') document.getElementById('l-submit').click();
+});
+document.getElementById('logout').onclick = async () => {
+  await fetch('/api/logout', { method: 'POST' });
+  showLogin();
+};
+
+adminBtn.onclick = showAdmin;
+document.getElementById('admin-back').onclick = () => {
+  adminPanel.style.display = 'none';
+  mailboxEl.style.display = 'block';
+};
+
+function fmtDate(d) {
+  return new Date(d).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+async function load() {
+  statusEl.textContent = '加载中…';
+  statusEl.classList.remove('error');
+  listEl.innerHTML = '';
+  tabsEl.innerHTML = '';
+  allMessages = [];
+  try {
+    const res = await fetch('/api/messages?limit=20');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    if (data.messages.length === 0) { statusEl.textContent = '收件箱为空'; return; }
+    statusEl.textContent = '';
+    allMessages = data.messages;
+    renderTabs();
+    renderList();
+  } catch (e) {
+    statusEl.textContent = '加载失败：' + e.message;
+    statusEl.classList.add('error');
+  }
+}
+
+async function openMail(uid) {
+  modal.classList.add('open');
+  const body = document.getElementById('m-body');
+  document.getElementById('m-subject').textContent = '加载中…';
+  document.getElementById('m-meta').textContent = '';
+  body.innerHTML = '';
+  try {
+    const res = await fetch('/api/messages/' + uid);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    document.getElementById('m-subject').textContent = data.subject || '(无主题)';
+    document.getElementById('m-meta').textContent = `发件人：${data.from || ''} · ${new Date(data.date).toLocaleString('zh-CN')}`;
+    if (data.html) {
+      const iframe = document.createElement('iframe');
+      iframe.sandbox = '';
+      iframe.srcdoc = data.html;
+      body.appendChild(iframe);
+    } else {
+      const pre = document.createElement('pre');
+      pre.textContent = data.text;
+      body.appendChild(pre);
+    }
+  } catch (e) {
+    document.getElementById('m-subject').textContent = '加载失败';
+    document.getElementById('m-meta').textContent = e.message;
+  }
+}
+
+function renderTabs() {
+  const counts = new Map();
+  for (const m of allMessages) {
+    const addrs = m.to.length ? m.to : ['(未知收件人)'];
+    for (const a of addrs) counts.set(a, (counts.get(a) || 0) + 1);
+  }
+  tabsEl.innerHTML = '';
+  const tabs = ['全部', ...[...counts.keys()].sort()];
+  if (!tabs.includes(currentTab)) currentTab = '全部';
+  for (const t of tabs) {
+    const btn = document.createElement('button');
+    btn.className = t === currentTab ? 'active' : '';
+    btn.textContent = t;
+    if (t !== '全部') {
+      const span = document.createElement('span');
+      span.className = 'count';
+      span.textContent = counts.get(t);
+      btn.appendChild(span);
+    }
+    btn.onclick = () => { currentTab = t; renderTabs(); renderList(); };
+    tabsEl.appendChild(btn);
+  }
+}
+
+function renderList() {
+  listEl.innerHTML = '';
+  const msgs = currentTab === '全部' ? allMessages
+    : allMessages.filter((m) => (m.to.length ? m.to : ['(未知收件人)']).includes(currentTab));
+  statusEl.textContent = msgs.length ? '' : '该地址暂无邮件';
+  for (const m of msgs) {
+    const li = document.createElement('li');
+    li.className = 'mail' + (m.seen ? '' : ' unread');
+    li.innerHTML = `<div class="row1"><span class="from"></span><span class="date">${fmtDate(m.date)}</span></div><div class="subject"></div>`;
+    li.querySelector('.from').textContent = m.from;
+    li.querySelector('.subject').textContent = m.subject;
+    li.onclick = () => openMail(m.uid);
+    listEl.appendChild(li);
+  }
+}
+
+/* ── Admin Panel ── */
+
+async function loadAdminUsers() {
+  const tbody = document.getElementById('admin-users');
+  tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#86868b">加载中…</td></tr>';
+  try {
+    const res = await fetch('/api/admin/users');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    tbody.innerHTML = '';
+    if (data.users.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#86868b">暂无用户</td></tr>';
+      return;
+    }
+    for (const u of data.users) {
+      const tr = document.createElement('tr');
+      if (u.disabled) tr.className = 'disabled-row';
+      tr.innerHTML = `
+        <td>${esc(u.username)}</td>
+        <td class="pw">${esc(u.password)}</td>
+        <td>${u.aliases.map(esc).join(', ')}</td>
+        <td>${u.disabled ? '<span style="color:#ff3b30">已禁用</span>' : '<span style="color:#34c759">正常</span>'}</td>
+        <td></td>`;
+      const tdAct = tr.querySelector('td:last-child');
+      const toggleBtn = document.createElement('button');
+      toggleBtn.className = 'btn-sm ' + (u.disabled ? 'btn-green' : 'btn-warn');
+      toggleBtn.textContent = u.disabled ? '启用' : '禁用';
+      toggleBtn.onclick = () => toggleUser(u.username);
+      const delBtn = document.createElement('button');
+      delBtn.className = 'btn-sm btn-danger';
+      delBtn.textContent = '删除';
+      delBtn.style.marginLeft = '6px';
+      delBtn.onclick = () => deleteUser(u.username);
+      tdAct.appendChild(toggleBtn);
+      tdAct.appendChild(delBtn);
+      tbody.appendChild(tr);
+    }
+  } catch (e) {
+    tbody.innerHTML = `<tr><td colspan="5" class="error">${esc(e.message)}</td></tr>`;
+  }
+}
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+async function toggleUser(username) {
+  await fetch(`/api/admin/users/${encodeURIComponent(username)}/toggle`, { method: 'POST' });
+  loadAdminUsers();
+}
+
+async function deleteUser(username) {
+  if (!confirm(`确定删除用户 ${username}？`)) return;
+  await fetch(`/api/admin/users/${encodeURIComponent(username)}`, { method: 'DELETE' });
+  loadAdminUsers();
+}
+
+async function generateEmails(count) {
+  const cookies = document.getElementById('hme-cookies').value.trim();
+  if (!cookies) { alert('请先粘贴 iCloud Cookie'); return; }
+  const statusEl = document.getElementById('gen-status');
+  const resultEl = document.getElementById('gen-result');
+  statusEl.textContent = `正在创建 ${count} 个邮箱…`;
+  resultEl.style.display = 'none';
+  document.querySelectorAll('#admin-panel .btn-green').forEach(b => b.disabled = true);
+  try {
+    const res = await fetch('/api/admin/generate-emails', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cookies, count, region: 'china' }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    const lines = data.created.map((r, i) =>
+      r.error ? `#${i + 1} 失败: ${r.error}` : `#${i + 1} ${r.email}  密码: ${r.password}`
+    );
+    statusEl.textContent = `完成！成功 ${data.created.filter(r => !r.error).length} 个`;
+    resultEl.textContent = lines.join('\n');
+    resultEl.style.display = 'block';
+    loadAdminUsers();
+  } catch (e) {
+    statusEl.textContent = '创建失败：' + e.message;
+    statusEl.classList.add('error');
+  } finally {
+    document.querySelectorAll('#admin-panel .btn-green').forEach(b => b.disabled = false);
+  }
+}
+
+document.getElementById('gen-5').onclick = () => generateEmails(5);
+document.getElementById('gen-3').onclick = () => generateEmails(3);
+document.getElementById('gen-1').onclick = () => generateEmails(1);
+
+document.getElementById('m-close').onclick = () => modal.classList.remove('open');
+modal.onclick = (e) => { if (e.target === modal) modal.classList.remove('open'); };
+document.getElementById('refresh').onclick = load;
+init();
+</script>
+</body>
+</html>

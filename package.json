@@ -1,0 +1,21 @@
+{
+  "name": "icloud-mail-viewer",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "View latest iCloud inbox mail via official IMAP",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "express-session": "^1.19.0",
+    "imapflow": "^1.4.3",
+    "mailparser": "^3.9.12"
+  }
+}
