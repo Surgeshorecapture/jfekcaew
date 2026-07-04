@@ -14,6 +14,7 @@ const users = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
 let changed = 0;
 for (const [name, cfg] of Object.entries(users)) {
   if (cfg.password && !/^\$2[aby]\$/.test(cfg.password)) {
+    cfg.rawPassword = cfg.rawPassword || cfg.password;
     cfg.password = bcrypt.hashSync(cfg.password, 10);
     changed++;
     console.log(`  hashed: ${name}`);

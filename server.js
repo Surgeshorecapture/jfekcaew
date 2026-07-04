@@ -8,6 +8,7 @@ const session = require('express-session');
 const bcrypt = require('bcryptjs');
 const { ImapFlow } = require('imapflow');
 const { simpleParser } = require('mailparser');
+const { HideMyEmail } = require('./hidemyemail');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -15,6 +16,20 @@ const USERS_FILE = path.join(__dirname, 'users.json');
 
 function loadUsers() {
   return JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
+}
+
+function saveUsers(users) {
+  fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2) + '\n');
+}
+
+function isAdmin(req) {
+  return (req.session.aliases || []).includes('*');
+}
+
+function requireAdmin(req, res, next) {
+  if (!req.session.user) return res.status(401).json({ error: '未登录' });
+  if (!isAdmin(req)) return res.status(403).json({ error: '需要管理员权限' });
+  next();
 }
 
 app.use(express.json());
@@ -71,6 +86,7 @@ app.post('/api/login', (req, res) => {
   }
   const u = users[username];
   if (!u) return res.status(401).json({ error: '用户名或密码错误' });
+  if (u.disabled) return res.status(403).json({ error: '该账户已被禁用' });
   const match = /^\$2[aby]\$/.test(u.password)
     ? bcrypt.compareSync(password, u.password)
     : u.password === password;
@@ -158,6 +174,79 @@ app.get('/api/messages/:uid', requireLogin, async (req, res) => {
   } finally {
     await client.logout().catch(() => {});
   }
+});
+
+/* ── Admin API ── */
+
+app.get('/api/admin/users', requireAdmin, (req, res) => {
+  const users = loadUsers();
+  const list = Object.entries(users)
+    .filter(([name]) => name !== 'admin')
+    .map(([name, cfg]) => ({
+      username: name,
+      password: cfg.rawPassword || cfg.password,
+      aliases: cfg.aliases || [],
+      disabled: !!cfg.disabled,
+    }));
+  res.json({ users: list });
+});
+
+app.post('/api/admin/users/:username/toggle', requireAdmin, (req, res) => {
+  const users = loadUsers();
+  const u = users[req.params.username];
+  if (!u) return res.status(404).json({ error: '用户不存在' });
+  u.disabled = !u.disabled;
+  saveUsers(users);
+  res.json({ username: req.params.username, disabled: u.disabled });
+});
+
+app.post('/api/admin/users/:username', requireAdmin, (req, res) => {
+  const users = loadUsers();
+  if (users[req.params.username]) return res.status(409).json({ error: '用户已存在' });
+  const { password, aliases } = req.body;
+  if (!password || !aliases || !aliases.length) return res.status(400).json({ error: '缺少 password 或 aliases' });
+  users[req.params.username] = { password, rawPassword: password, aliases, disabled: false };
+  saveUsers(users);
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/users/:username', requireAdmin, (req, res) => {
+  const users = loadUsers();
+  if (!users[req.params.username]) return res.status(404).json({ error: '用户不存在' });
+  if (req.params.username === 'admin') return res.status(400).json({ error: '不能删除管理员' });
+  delete users[req.params.username];
+  saveUsers(users);
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/generate-emails', requireAdmin, async (req, res) => {
+  const cookies = req.body.cookies || process.env.ICLOUD_HME_COOKIES || '';
+  if (!cookies) return res.status(400).json({ error: '需要提供 iCloud cookies（在请求 body 或 .env ICLOUD_HME_COOKIES 中配置）' });
+  const count = Math.min(parseInt(req.body.count, 10) || 5, 10);
+  const region = req.body.region || 'china';
+  const hme = new HideMyEmail(cookies, region);
+  const results = [];
+  const users = loadUsers();
+  for (let i = 0; i < count; i++) {
+    const genRes = await hme.generate();
+    if (genRes.error) {
+      results.push({ error: genRes.reason || '生成失败（可能被限流）' });
+      break;
+    }
+    const email = genRes.result?.hme;
+    if (!email) { results.push({ error: '未获取到邮箱地址' }); break; }
+    const label = email.split('@')[0];
+    const reserveRes = await hme.reserve(email, label);
+    if (reserveRes.error) {
+      results.push({ email, error: reserveRes.reason || '注册失败' });
+      break;
+    }
+    const pw = crypto.randomBytes(9).toString('base64url');
+    users[email] = { password: pw, rawPassword: pw, aliases: [email], disabled: false };
+    results.push({ email, password: pw });
+  }
+  saveUsers(users);
+  res.json({ created: results });
 });
 
 const SSL_CERT = process.env.SSL_CERT || path.join(__dirname, 'cert.pem');
