@@ -1,9 +1,11 @@
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
+const https = require('https');
 const crypto = require('crypto');
 const express = require('express');
 const session = require('express-session');
+const bcrypt = require('bcryptjs');
 const { ImapFlow } = require('imapflow');
 const { simpleParser } = require('mailparser');
 
@@ -68,7 +70,11 @@ app.post('/api/login', (req, res) => {
     return res.status(500).json({ error: '服务器缺少 users.json 配置' });
   }
   const u = users[username];
-  if (!u || u.password !== password) return res.status(401).json({ error: '用户名或密码错误' });
+  if (!u) return res.status(401).json({ error: '用户名或密码错误' });
+  const match = /^\$2[aby]\$/.test(u.password)
+    ? bcrypt.compareSync(password, u.password)
+    : u.password === password;
+  if (!match) return res.status(401).json({ error: '用户名或密码错误' });
   req.session.user = username;
   req.session.aliases = u.aliases || [];
   res.json({ user: username, aliases: u.aliases });
@@ -154,4 +160,19 @@ app.get('/api/messages/:uid', requireLogin, async (req, res) => {
   }
 });
 
-app.listen(PORT, () => console.log(`iCloud Mail Viewer running at http://localhost:${PORT}`));
+const SSL_CERT = process.env.SSL_CERT || path.join(__dirname, 'cert.pem');
+const SSL_KEY = process.env.SSL_KEY || path.join(__dirname, 'key.pem');
+
+if (fs.existsSync(SSL_CERT) && fs.existsSync(SSL_KEY)) {
+  const httpsServer = https.createServer(
+    { cert: fs.readFileSync(SSL_CERT), key: fs.readFileSync(SSL_KEY) },
+    app
+  );
+  httpsServer.listen(PORT, () =>
+    console.log(`iCloud Mail Viewer running at https://localhost:${PORT}`)
+  );
+} else {
+  app.listen(PORT, () =>
+    console.log(`iCloud Mail Viewer running at http://localhost:${PORT} (无 SSL 证书，使用 HTTP)`)
+  );
+}
